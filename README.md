@@ -4,7 +4,7 @@
 
 <p align="center">
   <strong>Native Linux astrophotography suite for planetary, lunar, solar capture, and real-time optical collimation.</strong><br>
-  <em>Aplicativo nativo para Linux voltado \u00e0 astrofotografia planet\u00e1ria, lunar, solar e colima\u00e7\u00e3o \u00f3ptica em tempo real.</em>
+  <em>Aplicativo nativo para Linux voltado a astrofotografia planetaria, lunar, solar e colimacao optica em tempo real.</em>
 </p>
 
 <p align="center">
@@ -18,19 +18,19 @@
 </p>
 
 <p align="center">
-  <a href="#-english"><strong>\ud83c\uddfa\ud83c\uddf8 English</strong></a> &nbsp;|&nbsp;
-  <a href="#-portugu\u00eas-pt-br"><strong>\ud83c\udde7\ud83c\uddf7 Portugu\u00eas (PT-BR)</strong></a> &nbsp;|&nbsp;
-  <a href="#-screenshots"><strong>\ud83d\udcf8 Screenshots</strong></a> &nbsp;|&nbsp;
-  <a href="#-support-the-project--apoie-o-projeto"><strong>\ud83d\udc99 Donate / Apoiar</strong></a>
+  <a href="#english"><strong>English</strong></a> &nbsp;|&nbsp;
+  <a href="#portugues-pt-br"><strong>Portugues (PT-BR)</strong></a> &nbsp;|&nbsp;
+  <a href="#screenshots"><strong>Screenshots</strong></a> &nbsp;|&nbsp;
+  <a href="#support-the-project--apoie-o-projeto"><strong>Donate / Apoiar</strong></a>
 </p>
 
 ---
 
-## \ud83c\uddfa\ud83c\uddf8 English
+## English
 
 **CruxCap** is an open-source, native Linux application written in **Rust**, engineered for high-speed **planetary, lunar, and solar astrophotography**, as well as **real-time optical collimation**. Inspired by the Southern Cross (*Crux*), it was created to bring a fast, lightweight, and reliable native capture workflow to Linux astronomers.
 
-### \u2728 Key Features
+### Key Features
 
 - **Cameras & Hardware**
   - **Native V4L2:** High-speed USB planetary cameras (validated on SVBONY SV105C).
@@ -55,7 +55,7 @@
   - **Auto-Updater:** Built-in GitHub Releases update checker with one-click `.deb` installation.
   - **Multilingual & Plugins:** Full **EN / PT-BR / JA** interface and community plugins in `~/.config/cruxcap/plugins/`.
 
-### \ud83d\udce6 Installation (Ubuntu / Debian)
+### Installation (Ubuntu / Debian)
 
 1. Download `cruxcap_1.1.0_amd64.deb` from the **[Releases](../../releases)** page.
 2. Install via terminal (dependencies, including `indi-bin`, are resolved automatically):
@@ -64,7 +64,7 @@
 
 3. Launch **CruxCap** from your application menu or run `cruxcap` in the terminal.
 
-### \ud83d\udee0\ufe0f Building from Source
+### Building from Source
 
     sudo apt update
     sudo apt install -y build-essential pkg-config libusb-1.0-0 v4l-utils libgphoto2-dev indi-bin
@@ -72,22 +72,13 @@
 
 ---
 
-## \ud83c\udde7\ud83c\uddf7 Portugu\u00eas (PT-BR)
+## Portugues (PT-BR)
 
-O **CruxCap** \u00e9 um aplicativo nativo e open source para Linux, escrito em **Rust**, focado em **astrofotografia planet\u00e1ria, lunar, solar** e **colima\u00e7\u00e3o \u00f3ptica em tempo real**. Inspirado na constela\u00e7\u00e3o do Cruzeiro do Sul (*Crux*), nasceu para oferecer uma alternativa leve, r\u00e1pida e confi\u00e1vel para quem fotografa o c\u00e9u no Linux.
+O **CruxCap** e um aplicativo nativo e open source para Linux, escrito em **Rust**, focado em **astrofotografia planetaria, lunar, solar** e **colimacao optica em tempo real**. Inspirado na constelacao do Cruzeiro do Sul (*Crux*), nasceu para oferecer uma alternativa leve, rapida e confiavel para quem fotografa o ceu no Linux.
 
-### \u2728 Principais Funcionalidades
+### Principais Funcionalidades
 
-- **C\u00e2meras e Hardware**
-  - **V4L2 Nativo:** C\u00e2meras planet\u00e1rias USB de alta velocidade (validado na SVBONY SV105C).
-  - **DSLR:** Integra\u00e7\u00e3o direta via `libgphoto2`.
-  - **INDI Integrado:** Controle de montagens, focalizadores motorizados e rodas de filtros (o pacote `.deb` j\u00e1 instala o `indi-bin` automaticamente).
-  - **SDKs de Fabricantes:** Carregamento din\u00e2mico de bibliotecas Linux (`.so`), como SVBONY e QHY, com gerenciamento seguro de mem\u00f3ria.
-
-- **Captura de Alta Velocidade**
-  - Grava\u00e7\u00e3o em **`.SER`**, **`.AVI`** e **`.FITS`** com nomenclatura autom\u00e1tica compat\u00edvel com **WinJUPOS**.
-  - **ROI / CutOut**, **Auto-Align** e **Surface Feature Tracking**.
-  - Calibra\u00e7\u00e3o ao vivo com **Master Dark** e **Master Flat**.
-  - **Autorun**, **Sequenciador** de capturas e **Folder Monitor**.
-
-- **Colima\u00e7\u00e3o Inteligente e Assistentes ao Vivo**
+- **Cameras e Hardware**
+  - **V4L2 Nativo:** Cameras planetarias USB de alta velocidade (validado na SVBONY SV105C).
+  - **DSLR:** Integracao direta via `libgphoto2`.
+  - **INDI Integrado:** Controle de montagens, focalizadores motorizados e rodas de filtros (
