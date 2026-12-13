@@ -1,0 +1,1561 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CruxCap — Native Linux Astrophotography & Collimation</title>
+  <meta name="description" content="CruxCap is an open-source native Linux astrophotography suite written in Rust for high-speed planetary, lunar, solar capture, and real-time optical collimation." />
+
+  <!-- Google Fonts: Inter, Space Grotesk, JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            space: '#040711',
+            nebula: '#0B1224',
+            cyanGlow: '#00D4FF',
+            cobalt: '#2563EB',
+            violetGlow: '#8B5CF6',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            display: ['Space Grotesk', 'Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    body {
+      background-color: #040711;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      overflow-x: hidden;
+    }
+    .glass-card {
+      background: linear-gradient(145deg, rgba(11, 18, 36, 0.82), rgba(7, 12, 26, 0.92));
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(0, 212, 255, 0.14);
+      box-shadow: 0 12px 40px -12px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    }
+    .glass-card:hover {
+      border-color: rgba(0, 212, 255, 0.32);
+    }
+    .glass-nav {
+      background: rgba(4, 7, 17, 0.78);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border-bottom: 1px solid rgba(0, 212, 255, 0.12);
+    }
+    .hero-glow {
+      background:
+        radial-gradient(ellipse 60% 45% at 50% 18%, rgba(0, 212, 255, 0.16), transparent 70%),
+        radial-gradient(ellipse 50% 40% at 78% 35%, rgba(139, 92, 246, 0.14), transparent 70%),
+        radial-gradient(ellipse 45% 35% at 22% 40%, rgba(37, 99, 235, 0.12), transparent 70%);
+    }
+    .btn-primary {
+      background: linear-gradient(135deg, #00D4FF 0%, #2563EB 55%, #7C3AED 100%);
+      box-shadow: 0 8px 28px -6px rgba(0, 212, 255, 0.45);
+      transition: transform 0.2s ease, box-shadow 0.2s ease, filter 0.2s ease;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 34px -4px rgba(0, 212, 255, 0.6);
+      filter: brightness(1.06);
+    }
+    .btn-secondary {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      transition: all 0.2s ease;
+    }
+    .btn-secondary:hover {
+      background: rgba(30, 41, 59, 0.9);
+      border-color: rgba(0, 212, 255, 0.45);
+      transform: translateY(-2px);
+    }
+    /* Custom Range Sliders */
+    input[type="range"].cosmic-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(30, 41, 59, 0.95);
+      outline: none;
+    }
+    input[type="range"].cosmic-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #00D4FF;
+      border: 2px solid #040711;
+      box-shadow: 0 0 12px rgba(0, 212, 255, 0.7);
+      cursor: pointer;
+    }
+    input[type="range"].cosmic-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #00D4FF;
+      border: 2px solid #040711;
+      box-shadow: 0 0 12px rgba(0, 212, 255, 0.7);
+      cursor: pointer;
+    }
+    .screenshot-card img {
+      transition: transform 0.35s ease;
+    }
+    .screenshot-card:hover img {
+      transform: scale(1.03);
+    }
+    /* Smooth scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #040711;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1e293b;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #334155;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-cyanGlow/30 selection:text-white">
+
+  <!-- Smart Image Fallback Helper (Runs immediately before images load) -->
+  <script>
+    const RAW_GITHUB_BASE = 'https://raw.githubusercontent.com/matheuswolfpaula-pixel/CruxCap/main/';
+
+    function handleImgFallback(img) {
+      const step = parseInt(img.dataset.fallbackStep || '0', 10);
+      const localPath = img.dataset.local || img.getAttribute('src');
+
+      if (step === 0) {
+        // Step 1: Try raw GitHub URL with same path
+        img.dataset.fallbackStep = '1';
+        img.src = RAW_GITHUB_BASE + localPath;
+      } else if (step === 1 && localPath.endsWith('.jpg')) {
+        // Step 2: If screenshot was uploaded as .png, try local .png
+        img.dataset.fallbackStep = '2';
+        img.src = localPath.replace(/\.jpg$/, '.png');
+      } else if (step === 2 && localPath.endsWith('.jpg')) {
+        // Step 3: Try raw GitHub URL with .png
+        img.dataset.fallbackStep = '3';
+        img.src = RAW_GITHUB_BASE + localPath.replace(/\.jpg$/, '.png');
+      } else {
+        // Final fallback: Clean styled placeholder
+        img.onerror = null;
+        const label = encodeURIComponent(img.alt || 'CruxCap');
+        const w = img.dataset.pw || '800';
+        const h = img.dataset.ph || '450';
+        img.src = `https://placehold.co/${w}x${h}/0B1224/00D4FF?text=${label}`;
+      }
+    }
+  </script>
+
+  <!-- ==================== 1. STICKY NAVBAR ==================== -->
+  <header class="glass-nav fixed top-0 left-0 right-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="flex items-center justify-between h-16">
+        <!-- Brand -->
+        <a href="#top" class="flex items-center gap-3 group">
+          <img
+            src="assets/appicon.jpg"
+            data-local="assets/appicon.jpg"
+            data-pw="96" data-ph="96"
+            onerror="handleImgFallback(this)"
+            alt="CruxCap Icon"
+            class="w-9 h-9 rounded-xl object-cover ring-1 ring-cyanGlow/40 shadow-lg shadow-cyanGlow/10 group-hover:ring-cyanGlow transition"
+          />
+          <span class="font-display text-xl font-bold tracking-tight">
+            <span class="text-white">Crux</span><span class="text-cyanGlow">Cap</span>
+          </span>
+        </a>
+
+        <!-- Desktop Anchor Links -->
+        <nav class="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
+          <a href="#features" class="hover:text-cyanGlow transition" data-i18n="nav_features">Recursos</a>
+          <a href="#collimation" class="hover:text-cyanGlow transition" data-i18n="nav_collimation">Colimação</a>
+          <a href="#screenshots" class="hover:text-cyanGlow transition" data-i18n="nav_screenshots">Screenshots</a>
+          <a href="#download" class="hover:text-cyanGlow transition" data-i18n="nav_download">Download</a>
+          <a href="#community" class="hover:text-cyanGlow transition" data-i18n="nav_community">Comunidade</a>
+        </nav>
+
+        <!-- Right Actions -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <!-- Language Switcher -->
+          <button
+            id="langToggleBtn"
+            type="button"
+            class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900/90 border border-cyanGlow/30 text-cyanGlow hover:bg-cyanGlow/10 transition"
+            aria-label="Toggle Language"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="10"></circle>
+              <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+            </svg>
+            <span id="langToggleLabel">PT-BR</span>
+          </button>
+
+          <!-- GitHub Icon -->
+          <a
+            href="https://github.com/matheuswolfpaula-pixel/CruxCap"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 transition"
+            title="GitHub"
+            aria-label="GitHub"
+          >
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+              <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"></path>
+            </svg>
+          </a>
+
+          <!-- Discord Icon -->
+          <a
+            href="https://discord.gg/DjFygE5utY"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="p-2 rounded-xl text-slate-300 hover:text-indigo-400 hover:bg-slate-800/80 transition"
+            title="Discord"
+            aria-label="Discord"
+          >
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"></path>
+            </svg>
+          </a>
+
+          <!-- Mobile Menu Button -->
+          <button
+            id="mobileMenuBtn"
+            type="button"
+            class="md:hidden p-2 rounded-xl text-slate-300 hover:text-white hover:bg-slate-800/80 transition"
+            aria-label="Menu"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Mobile Dropdown -->
+      <div id="mobileMenu" class="hidden md:hidden pb-4 pt-2 border-t border-slate-800/80 space-y-1">
+        <a href="#features" class="block px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800/70 hover:text-cyanGlow" data-i18n="nav_features">Recursos</a>
+        <a href="#collimation" class="block px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800/70 hover:text-cyanGlow" data-i18n="nav_collimation">Colimação</a>
+        <a href="#screenshots" class="block px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800/70 hover:text-cyanGlow" data-i18n="nav_screenshots">Screenshots</a>
+        <a href="#download" class="block px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800/70 hover:text-cyanGlow" data-i18n="nav_download">Download</a>
+        <a href="#community" class="block px-3 py-2 rounded-lg text-sm text-slate-300 hover:bg-slate-800/70 hover:text-cyanGlow" data-i18n="nav_community">Comunidade</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- ==================== 2. HERO SECTION ==================== -->
+  <section id="top" class="relative pt-28 pb-20 sm:pt-36 sm:pb-28 overflow-hidden hero-glow">
+    <!-- Animated Starfield Canvas -->
+    <canvas id="starfieldCanvas" class="absolute inset-0 w-full h-full pointer-events-none opacity-80"></canvas>
+
+    <div class="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+      <!-- Dynamic Release Badge -->
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-nebula/90 border border-cyanGlow/30 text-xs sm:text-sm font-medium text-cyanGlow mb-7 shadow-lg shadow-cyanGlow/10">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="releaseBadgeText">v1.1.0 &bull; Linux Native</span>
+      </div>
+
+      <!-- High-Impact Banner Showcase -->
+      <div class="max-w-3xl mx-auto mb-8 rounded-2xl overflow-hidden border border-cyanGlow/20 shadow-2xl shadow-cyanGlow/10 bg-[#070b14]">
+        <img
+          src="assets/banner.jpeg"
+          data-local="assets/banner.jpeg"
+          data-pw="1200" data-ph="500"
+          onerror="handleImgFallback(this)"
+          alt="CruxCap — Southern Cross Explorer & Celestial Capture"
+          class="w-full h-auto object-cover"
+        />
+      </div>
+
+      <!-- Headline & Description -->
+      <h1 class="font-display text-3xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-white max-w-4xl mx-auto leading-tight mb-5" data-i18n="hero_title">
+        Astrofotografia Planetária e Colimação Nativa no Linux
+      </h1>
+      <p class="text-base sm:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed mb-9" data-i18n="hero_desc">
+        Escrito em Rust para máxima velocidade e estabilidade. Capture planetas, a Lua e o Sol em altíssimo FPS, colime seu telescópio em tempo real e controle equipamentos INDI sem sair do Linux.
+      </p>
+
+      <!-- CTA Buttons -->
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3.5 mb-10">
+        <a
+          id="heroDownloadBtn"
+          href="https://github.com/matheuswolfpaula-pixel/CruxCap/releases/latest"
+          class="btn-primary w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-2xl text-white font-semibold text-base"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"></path>
+          </svg>
+          <span id="heroDownloadLabel">Baixar CruxCap v1.1.0 (.deb)</span>
+        </a>
+
+        <a
+          href="https://github.com/matheuswolfpaula-pixel/CruxCap"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn-secondary w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl text-slate-100 font-semibold text-base"
+        >
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"></path>
+          </svg>
+          <span>GitHub</span>
+        </a>
+
+        <a
+          href="https://discord.gg/DjFygE5utY"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="btn-secondary w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl text-indigo-300 font-semibold text-base"
+        >
+          <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+            <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"></path>
+          </svg>
+          <span>Discord</span>
+        </a>
+      </div>
+
+      <!-- Tech Pills -->
+      <div class="flex flex-wrap items-center justify-center gap-2.5 text-xs font-medium text-slate-300">
+        <span class="px-3.5 py-1.5 rounded-full bg-slate-900/80 border border-slate-700/70">🦀 Rust Native</span>
+        <span class="px-3.5 py-1.5 rounded-full bg-slate-900/80 border border-slate-700/70">🐧 Ubuntu / Pop!_OS / Debian</span>
+        <span class="px-3.5 py-1.5 rounded-full bg-slate-900/80 border border-slate-700/70">📷 V4L2 + DSLR + INDI</span>
+        <span class="px-3.5 py-1.5 rounded-full bg-slate-900/80 border border-slate-700/70">⚖️ GPL-3.0 Open Source</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 3. INTERACTIVE COLLIMATION SIMULATOR ==================== -->
+  <section id="collimation" class="py-20 relative">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-2xl mx-auto mb-12">
+        <span class="inline-block px-3 py-1 rounded-full text-xs font-semibold tracking-wider uppercase bg-cyanGlow/10 text-cyanGlow border border-cyanGlow/25 mb-3" data-i18n="col_badge">
+          Novidade v1.1.0 &bull; Demo Interativa
+        </span>
+        <h2 class="font-display text-3xl sm:text-4xl font-bold text-white mb-3" data-i18n="col_title">
+          Teste o Assistente de Colimação
+        </h2>
+        <p class="text-slate-400 text-sm sm:text-base" data-i18n="col_subtitle">
+          Arraste a sombra do espelho secundário no quadro ou use os controles abaixo para ver como o CruxCap analisa a concentricidade em tempo real.
+        </p>
+      </div>
+
+      <div class="glass-card rounded-3xl p-5 sm:p-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <!-- Left: Interactive Canvas -->
+          <div class="lg:col-span-7 flex flex-col items-center">
+            <!-- Mode Tabs -->
+            <div class="flex flex-wrap justify-center gap-2 mb-4 w-full">
+              <button
+                id="modeMakBtn"
+                type="button"
+                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition bg-cyanGlow/20 text-cyanGlow border border-cyanGlow/50"
+                data-i18n="col_mode_mak"
+              >
+                Maksutov / SCT (Rosquinha)
+              </button>
+              <button
+                id="modeNewtBtn"
+                type="button"
+                class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition bg-slate-900/80 text-slate-400 border border-slate-700/70 hover:text-white"
+                data-i18n="col_mode_newt"
+              >
+                Newtoniano (Star Test + Aranha)
+              </button>
+            </div>
+
+            <!-- Canvas Container -->
+            <div class="relative w-full max-w-[420px] aspect-square rounded-2xl overflow-hidden bg-[#02040a] border border-slate-800 shadow-inner cursor-crosshair select-none touch-none">
+              <canvas id="collimationCanvas" class="w-full h-full block"></canvas>
+
+              <!-- Live Status Pill Overlay -->
+              <div id="colStatusBadge" class="absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase flex items-center gap-1.5 bg-red-500/20 text-red-400 border border-red-500/40 backdrop-blur-md">
+                <span id="colStatusDot" class="w-2 h-2 rounded-full bg-red-400"></span>
+                <span id="colStatusText">Descolimado</span>
+              </div>
+
+              <!-- Drag hint -->
+              <div class="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg bg-slate-950/75 text-[11px] text-slate-400 border border-slate-800 pointer-events-none" data-i18n="col_drag_hint">
+                Clique ou arraste na tela
+              </div>
+            </div>
+          </div>
+
+          <!-- Right: Controls & Live Metrics -->
+          <div class="lg:col-span-5 space-y-5">
+            <!-- Live Metrics Grid -->
+            <div class="grid grid-cols-2 gap-3">
+              <div class="p-4 rounded-2xl bg-slate-950/70 border border-slate-800/90">
+                <div class="text-xs text-slate-400 mb-1" data-i18n="col_score_label">Concentricidade</div>
+                <div id="colScoreValue" class="font-mono text-2xl font-bold text-red-400">72%</div>
+              </div>
+              <div class="p-4 rounded-2xl bg-slate-950/70 border border-slate-800/90">
+                <div class="text-xs text-slate-400 mb-1" data-i18n="col_offset_label">Desvio (Erro)</div>
+                <div id="colOffsetValue" class="font-mono text-2xl font-bold text-white">14.2%</div>
+              </div>
+            </div>
+
+            <!-- Screw Adjustment Hint -->
+            <div class="p-4 rounded-2xl bg-slate-950/70 border border-slate-800/90">
+              <div class="text-xs text-slate-400 mb-1" data-i18n="col_hint_label">Dica de Ajuste Óptico</div>
+              <div id="colScrewHint" class="text-sm font-medium text-cyanGlow">Ajuste o parafuso superior direito para centralizar a sombra.</div>
+            </div>
+
+            <!-- Sliders -->
+            <div class="space-y-4 pt-1">
+              <div>
+                <div class="flex justify-between text-xs font-medium text-slate-300 mb-1.5">
+                  <span data-i18n="col_slider_x">Desvio Horizontal (X)</span>
+                  <span id="sliderXVal" class="font-mono text-cyanGlow">+16 px</span>
+                </div>
+                <input id="offsetXSlider" type="range" min="-45" max="45" value="18" class="cosmic-slider w-full" />
+              </div>
+
+              <div>
+                <div class="flex justify-between text-xs font-medium text-slate-300 mb-1.5">
+                  <span data-i18n="col_slider_y">Desvio Vertical (Y)</span>
+                  <span id="sliderYVal" class="font-mono text-cyanGlow">-12 px</span>
+                </div>
+                <input id="offsetYSlider" type="range" min="-45" max="45" value="-14" class="cosmic-slider w-full" />
+              </div>
+            </div>
+
+            <!-- Seeing Toggle & Auto-Center Button -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2">
+              <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <input id="seeingToggle" type="checkbox" checked class="w-4 h-4 rounded accent-cyanGlow" />
+                <span class="text-xs sm:text-sm text-slate-300" data-i18n="col_seeing">Simular Turbulência (Seeing)</span>
+              </label>
+
+              <button
+                id="centerCollimationBtn"
+                type="button"
+                class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition"
+                data-i18n="col_center_btn"
+              >
+                Centralizar (Colimar)
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 4. KEY FEATURES GRID ==================== -->
+  <section id="features" class="py-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-2xl mx-auto mb-14">
+        <h2 class="font-display text-3xl sm:text-4xl font-bold text-white mb-3" data-i18n="feat_title">
+          Feito para o Céu Noturno no Linux
+        </h2>
+        <p class="text-slate-400 text-sm sm:text-base" data-i18n="feat_subtitle">
+          Tudo o que você precisa para sessões planetárias, lunares e solares sem depender de máquinas virtuais ou emuladores.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Card 1: Cameras & Hardware -->
+        <div class="glass-card rounded-3xl p-7 transition duration-300">
+          <div class="w-12 h-12 rounded-2xl bg-cyanGlow/15 border border-cyanGlow/30 flex items-center justify-center text-cyanGlow mb-5">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path>
+              <circle cx="12" cy="13" r="3.5"></circle>
+            </svg>
+          </div>
+          <h3 class="font-display text-xl font-bold text-white mb-2.5" data-i18n="feat_1_title">Câmeras &amp; Hardware</h3>
+          <p class="text-slate-400 text-sm leading-relaxed" data-i18n="feat_1_desc">
+            Suporte nativo a câmeras planetárias USB via V4L2 (validado na SVBONY SV105C), DSLRs via libgphoto2, controle INDI integrado (com indi-bin automático no pacote .deb) e carregamento seguro de SDKs .so (SVBONY, QHY).
+          </p>
+        </div>
+
+        <!-- Card 2: High-Speed Capture -->
+        <div class="glass-card rounded-3xl p-7 transition duration-300">
+          <div class="w-12 h-12 rounded-2xl bg-cobalt/20 border border-cobalt/40 flex items-center justify-center text-blue-400 mb-5">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+            </svg>
+          </div>
+          <h3 class="font-display text-xl font-bold text-white mb-2.5" data-i18n="feat_2_title">Captura de Alta Velocidade</h3>
+          <p class="text-slate-400 text-sm leading-relaxed" data-i18n="feat_2_desc">
+            Gravação sem perdas em .SER, .AVI e .FITS com nomenclatura UTC compatível com WinJUPOS, ROI / CutOut, Auto-Align, calibração ao vivo com Master Dark &amp; Flat e captura em lote para derrotação.
+          </p>
+        </div>
+
+        <!-- Card 3: Smart Collimation & Focus -->
+        <div class="glass-card rounded-3xl p-7 transition duration-300">
+          <div class="w-12 h-12 rounded-2xl bg-violetGlow/20 border border-violetGlow/40 flex items-center justify-center text-violet-400 mb-5">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9"></circle>
+              <circle cx="12" cy="12" r="4"></circle>
+              <path stroke-linecap="round" d="M12 3v3m0 12v3M3 12h3m12 0h3"></path>
+            </svg>
+          </div>
+          <h3 class="font-display text-xl font-bold text-white mb-2.5" data-i18n="feat_3_title">Colimação &amp; Foco Inteligente</h3>
+          <p class="text-slate-400 text-sm leading-relaxed" data-i18n="feat_3_desc">
+            Análise em tempo real Vermelho/Amarelo/Verde para Maksutov/SCT, Newtoniano e Disco de Airy. Inclui assistente de foco por Contraste, FWHM, Máscara de Bahtinov e Autofoco Curva-V via INDI.
+          </p>
+        </div>
+
+        <!-- Card 4: Night Vision & Ecosystem -->
+        <div class="glass-card rounded-3xl p-7 transition duration-300">
+          <div class="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/35 flex items-center justify-center text-rose-400 mb-5">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"></path>
+            </svg>
+          </div>
+          <h3 class="font-display text-xl font-bold text-white mb-2.5" data-i18n="feat_4_title">Visão Noturna &amp; Ecossistema</h3>
+          <p class="text-slate-400 text-sm leading-relaxed" data-i18n="feat_4_desc">
+            Temas Vermelho, Âmbar e Roxo preservando as cores reais do planeta no preview, Modo Dois Monitores, Auto-Updater integrado ao GitHub Releases, interface em PT-BR / EN / JA e suporte a plugins.
+          </p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 5. SCREENSHOTS GALLERY WITH LIGHTBOX ==================== -->
+  <section id="screenshots" class="py-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-2xl mx-auto mb-14">
+        <h2 class="font-display text-3xl sm:text-4xl font-bold text-white mb-3" data-i18n="shot_title">
+          O CruxCap em Ação
+        </h2>
+        <p class="text-slate-400 text-sm sm:text-base" data-i18n="shot_subtitle">
+          Clique em qualquer captura de tela para ampliar em alta resolução.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Shot 1 -->
+        <button type="button" class="screenshot-card glass-card rounded-2xl overflow-hidden text-left group focus:outline-none focus:ring-2 focus:ring-cyanGlow" data-shot-index="0">
+          <div class="aspect-[16/10] overflow-hidden bg-slate-950">
+            <img
+              src="assets/screenshots/main-ui.jpg"
+              data-local="assets/screenshots/main-ui.jpg"
+              data-pw="960" data-ph="600"
+              onerror="handleImgFallback(this)"
+              alt="CruxCap Main Interface"
+              class="w-full h-full object-cover"
+            />
+          </div>
+          <div class="p-4 border-t border-slate-800/80 flex items-center justify-between gap-3">
+            <span class="text-sm font-medium text-slate-200 group-hover:text-cyanGlow transition" data-i18n="shot_1_cap">
+              Interface Principal &amp; Controle de Câmera (Júpiter, Histograma ao Vivo, STF)
+            </span>
+            <svg class="w-4 h-4 text-slate-500 group-hover:text-cyanGlow shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16zM11 8v6m-3-3h6"></path>
+            </svg>
+          </div>
+        </button>
+
+        <!-- Shot 2 -->
+        <button type="button" class="screenshot-card glass-card rounded-2xl overflow-hidden text-left group focus:outline-none focus:ring-2 focus:ring-cyanGlow" data-shot-index="1">
+          <div class="aspect-[16/10] overflow-hidden bg-slate-950">
+            <img
+              src="assets/screenshots/collimation.jpg"
+              data-local="assets/screenshots/collimation.jpg"
+              data-pw="960" data-ph="600"
+              onerror="handleImgFallback(this)"
+              alt="CruxCap Collimation & Focus"
+              class="w-full h-full object-cover"
+            />
+          </div>
+          <div class="p-4 border-t border-slate-800/80 flex items-center justify-between gap-3">
+            <span class="text-sm font-medium text-slate-200 group-hover:text-cyanGlow transition" data-i18n="shot_2_cap">
+              Assistente de Colimação, Foco &amp; Autofoco Curva-V INDI
+            </span>
+            <svg class="w-4 h-4 text-slate-500 group-hover:text-cyanGlow shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16zM11 8v6m-3-3h6"></path>
+            </svg>
+          </div>
+        </button>
+
+        <!-- Shot 3 -->
+        <button type="button" class="screenshot-card glass-card rounded-2xl overflow-hidden text-left group focus:outline-none focus:ring-2 focus:ring-cyanGlow" data-shot-index="2">
+          <div class="aspect-[16/10] overflow-hidden bg-slate-950">
+            <img
+              src="assets/screenshots/live-stacking.jpg"
+              data-local="assets/screenshots/live-stacking.jpg"
+              data-pw="960" data-ph="600"
+              onerror="handleImgFallback(this)"
+              alt="CruxCap Planetary Capture & WinJUPOS"
+              class="w-full h-full object-cover"
+            />
+          </div>
+          <div class="p-4 border-t border-slate-800/80 flex items-center justify-between gap-3">
+            <span class="text-sm font-medium text-slate-200 group-hover:text-cyanGlow transition" data-i18n="shot_3_cap">
+              Captura Planetária, Lote WinJUPOS &amp; Roda de Filtros INDI (Saturno)
+            </span>
+            <svg class="w-4 h-4 text-slate-500 group-hover:text-cyanGlow shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16zM11 8v6m-3-3h6"></path>
+            </svg>
+          </div>
+        </button>
+
+        <!-- Shot 4 -->
+        <button type="button" class="screenshot-card glass-card rounded-2xl overflow-hidden text-left group focus:outline-none focus:ring-2 focus:ring-cyanGlow" data-shot-index="3">
+          <div class="aspect-[16/10] overflow-hidden bg-slate-950">
+            <img
+              src="assets/screenshots/night-vision.jpg"
+              data-local="assets/screenshots/night-vision.jpg"
+              data-pw="960" data-ph="600"
+              onerror="handleImgFallback(this)"
+              alt="CruxCap Red Night Vision Mode"
+              class="w-full h-full object-cover"
+            />
+          </div>
+          <div class="p-4 border-t border-slate-800/80 flex items-center justify-between gap-3">
+            <span class="text-sm font-medium text-slate-200 group-hover:text-cyanGlow transition" data-i18n="shot_4_cap">
+              Modo Visão Noturna Vermelha (preservando cores naturais do planeta)
+            </span>
+            <svg class="w-4 h-4 text-slate-500 group-hover:text-cyanGlow shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M11 19a8 8 0 100-16 8 8 0 000 16zM11 8v6m-3-3h6"></path>
+            </svg>
+          </div>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 6. DOWNLOAD & QUICK INSTALLATION ==================== -->
+  <section id="download" class="py-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="glass-card rounded-3xl p-6 sm:p-10">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+          <!-- Left: Download Info -->
+          <div class="lg:col-span-5 space-y-5">
+            <span class="inline-block px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-cobalt/20 text-blue-300 border border-cobalt/40" data-i18n="dl_badge">
+              Instalação Rápida
+            </span>
+            <h2 class="font-display text-3xl font-bold text-white" data-i18n="dl_title">
+              Baixe e Instale em Segundos
+            </h2>
+            <p class="text-sm text-slate-300 leading-relaxed" data-i18n="dl_desc">
+              Compatível com Ubuntu, Pop!_OS, Linux Mint e Debian (64-bit / amd64). Todas as dependências, incluindo o servidor <code class="text-cyanGlow font-mono">indi-bin</code>, são instaladas automaticamente pelo apt.
+            </p>
+
+            <div class="pt-1">
+              <a
+                id="sectionDownloadBtn"
+                href="https://github.com/matheuswolfpaula-pixel/CruxCap/releases/latest"
+                class="btn-primary w-full sm:w-auto inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl text-white font-semibold"
+              >
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"></path>
+                </svg>
+                <span id="sectionDownloadLabel">Baixar cruxcap_1.1.0_amd64.deb</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Right: Styled Linux Terminal -->
+          <div class="lg:col-span-7">
+            <div class="rounded-2xl overflow-hidden bg-[#02050c] border border-slate-800 shadow-2xl">
+              <!-- Terminal Header + Tabs -->
+              <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 bg-slate-900/90 border-b border-slate-800">
+                <div class="flex items-center gap-2">
+                  <span class="w-3 h-3 rounded-full bg-rose-500/80"></span>
+                  <span class="w-3 h-3 rounded-full bg-amber-400/80"></span>
+                  <span class="w-3 h-3 rounded-full bg-emerald-400/80"></span>
+                </div>
+
+                <div class="flex items-center gap-1.5 text-xs font-medium">
+                  <button id="tabDebBtn" type="button" class="px-3 py-1 rounded-lg bg-cyanGlow/20 text-cyanGlow border border-cyanGlow/30 transition" data-i18n="dl_tab_deb">
+                    Pacote .deb
+                  </button>
+                  <button id="tabSourceBtn" type="button" class="px-3 py-1 rounded-lg text-slate-400 hover:text-white transition" data-i18n="dl_tab_source">
+                    Compilar (Rust)
+                  </button>
+                </div>
+
+                <button
+                  id="copyCmdBtn"
+                  type="button"
+                  class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-slate-200 hover:bg-slate-700 hover:text-cyanGlow transition"
+                >
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                    <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"></path>
+                  </svg>
+                  <span id="copyCmdLabel">Copiar</span>
+                </button>
+              </div>
+
+              <!-- Terminal Body -->
+              <div class="p-5 font-mono text-xs sm:text-sm text-slate-200 overflow-x-auto leading-relaxed">
+                <pre id="terminalCode" class="whitespace-pre-wrap"><span class="text-emerald-400">$</span> sudo apt install ./cruxcap_1.1.0_amd64.deb</pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 7. COMMUNITY & OBSERVATORY ==================== -->
+  <section id="community" class="py-20">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="text-center max-w-2xl mx-auto mb-14">
+        <h2 class="font-display text-3xl sm:text-4xl font-bold text-white mb-3" data-i18n="comm_title">
+          Comunidade &amp; Observatório
+        </h2>
+        <p class="text-slate-400 text-sm sm:text-base" data-i18n="comm_subtitle">
+          Conecte-se com outros astrofotógrafos, compartilhe suas capturas e acompanhe o desenvolvimento do CruxCap.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <!-- Discord Card -->
+        <a
+          href="https://discord.gg/DjFygE5utY"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="glass-card rounded-3xl p-7 flex flex-col justify-between group transition hover:-translate-y-1"
+        >
+          <div>
+            <div class="w-12 h-12 rounded-2xl bg-indigo-500/20 border border-indigo-400/35 flex items-center justify-center text-indigo-400 mb-5">
+              <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"></path>
+              </svg>
+            </div>
+            <h3 class="font-display text-lg font-bold text-white mb-2 group-hover:text-indigo-300 transition" data-i18n="comm_discord_title">
+              Discord do CruxCap
+            </h3>
+            <p class="text-sm text-slate-400 leading-relaxed mb-5" data-i18n="comm_discord_desc">
+              Tire dúvidas, sugira novos recursos, compartilhe suas fotos planetárias e acompanhe os testes em primeira mão.
+            </p>
+          </div>
+          <span class="text-xs font-semibold text-indigo-300 inline-flex items-center gap-1" data-i18n="comm_discord_cta">
+            Entrar no servidor &rarr;
+          </span>
+        </a>
+
+        <!-- Instagram Observatory Card -->
+        <a
+          href="https://www.instagram.com/ob.asdg/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="glass-card rounded-3xl p-7 flex flex-col justify-between group transition hover:-translate-y-1"
+        >
+          <div>
+            <div class="w-12 h-12 rounded-2xl bg-pink-500/15 border border-pink-400/35 flex items-center justify-center text-pink-400 mb-5">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                <rect x="2" y="2" width="20" height="20" rx="5"></rect>
+                <circle cx="12" cy="12" r="4"></circle>
+                <circle cx="17.5" cy="6.5" r="1" fill="currentColor"></circle>
+              </svg>
+            </div>
+            <h3 class="font-display text-lg font-bold text-white mb-2 group-hover:text-pink-300 transition" data-i18n="comm_insta_title">
+              Observatório São Domingos de Gusmão
+            </h3>
+            <p class="text-sm text-slate-400 leading-relaxed mb-5" data-i18n="comm_insta_desc">
+              Acompanhe o Instagram oficial (@ob.asdg) com registros planetários, lunares e os bastidores do observatório.
+            </p>
+          </div>
+          <span class="text-xs font-semibold text-pink-300 inline-flex items-center gap-1" data-i18n="comm_insta_cta">
+            Seguir @ob.asdg &rarr;
+          </span>
+        </a>
+
+        <!-- GitHub Repo Card -->
+        <a
+          href="https://github.com/matheuswolfpaula-pixel/CruxCap"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="glass-card rounded-3xl p-7 flex flex-col justify-between group transition hover:-translate-y-1"
+        >
+          <div>
+            <div class="w-12 h-12 rounded-2xl bg-cyanGlow/15 border border-cyanGlow/35 flex items-center justify-center text-cyanGlow mb-5">
+              <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24">
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z"></path>
+              </svg>
+            </div>
+            <h3 class="font-display text-lg font-bold text-white mb-2 group-hover:text-cyanGlow transition" data-i18n="comm_gh_title">
+              Repositório GitHub
+            </h3>
+            <p class="text-sm text-slate-400 leading-relaxed mb-5" data-i18n="comm_gh_desc">
+              Código-fonte aberto em Rust sob licença GPL-3.0. Veja releases anteriores, reporte bugs ou contribua com pull requests.
+            </p>
+          </div>
+          <span class="text-xs font-semibold text-cyanGlow inline-flex items-center gap-1" data-i18n="comm_gh_cta">
+            Acessar código-fonte &rarr;
+          </span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 8. SUPPORT / DONATE SECTION ==================== -->
+  <section id="donate" class="py-20">
+    <div class="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div class="glass-card rounded-3xl p-8 sm:p-10 text-center">
+        <span class="inline-block px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider bg-blue-500/15 text-blue-300 border border-blue-400/30 mb-4" data-i18n="don_badge">
+          Open Source &amp; Gratuito
+        </span>
+        <h2 class="font-display text-3xl font-bold text-white mb-3" data-i18n="don_title">
+          Apoie o Desenvolvimento do CruxCap
+        </h2>
+        <p class="text-sm sm:text-base text-slate-300 max-w-xl mx-auto mb-8 leading-relaxed" data-i18n="don_desc">
+          O CruxCap é gratuito e mantido de forma independente para fortalecer a astronomia no Linux. Se ele ajuda nas suas sessões sob as estrelas, considere apoiar via PayPal!
+        </p>
+
+        <!-- PayPal QR Code in White Rounded Frame -->
+        <div class="inline-block p-3.5 bg-white rounded-2xl shadow-xl shadow-black/40 mb-7">
+          <img
+            src="assets/paypal-qr.jpeg"
+            data-local="assets/paypal-qr.jpeg"
+            data-pw="220" data-ph="220"
+            onerror="handleImgFallback(this)"
+            alt="PayPal QR Code"
+            class="w-44 h-44 sm:w-48 sm:h-48 object-contain rounded-xl"
+          />
+        </div>
+
+        <div>
+          <a
+            href="https://www.paypal.com/qrcodes/p2pqrc/JADQELPZWRH9G"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-2xl font-semibold text-white bg-[#00457C] hover:bg-[#005ea6] shadow-lg shadow-blue-900/40 transition hover:-translate-y-0.5"
+          >
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M7.076 21.337H2.47a.641.641 0 0 1-.633-.74L4.944.901C5.026.382 5.474 0 5.998 0h7.46c2.57 0 4.578.543 5.69 1.81 1.01 1.15 1.304 2.42 1.012 4.287-.023.143-.047.288-.077.437-.983 5.05-4.349 6.797-8.647 6.797h-2.19c-.524 0-.968.382-1.05.9l-1.12 7.106zm14.146-14.42a3.35 3.35 0 0 0-.607-.541c-.013.076-.026.175-.041.254-.93 4.778-4.005 7.201-9.138 7.201h-2.19a.563.563 0 0 0-.556.479l-1.187 7.527h-.506l-.24 1.516a.56.56 0 0 0 .554.647h3.882c.46 0 .85-.334.922-.788.06-.26.76-4.852.816-5.09a.932.932 0 0 1 .923-.788h.58c3.76 0 6.705-1.528 7.565-5.946.36-1.847.174-3.388-.777-4.471z"></path>
+            </svg>
+            <span data-i18n="don_btn">Apoiar via PayPal</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 9. FOOTER ==================== -->
+  <footer class="border-t border-slate-800/80 py-12 bg-[#03050d]">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center text-center gap-4">
+      <img
+        src="assets/appicon.jpg"
+        data-local="assets/appicon.jpg"
+        data-pw="96" data-ph="96"
+        onerror="handleImgFallback(this)"
+        alt="CruxCap Icon"
+        class="w-11 h-11 rounded-2xl ring-1 ring-cyanGlow/30"
+      />
+      <p class="text-sm text-slate-300" data-i18n="footer_dev">
+        Desenvolvido por <strong class="text-white">Matheus de Paula Wolf</strong> &mdash; <strong class="text-cyanGlow">Observatório Astronômico São Domingos de Gusmão</strong>
+      </p>
+      <p class="text-xs text-slate-500">
+        GPL-3.0 License &bull; <span data-i18n="footer_skies">Céus limpos!</span>
+      </p>
+    </div>
+  </footer>
+
+  <!-- ==================== LIGHTBOX MODAL ==================== -->
+  <div id="lightboxModal" class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/90 backdrop-blur-md p-4">
+    <button
+      id="lightboxCloseBtn"
+      type="button"
+      class="absolute top-4 right-4 sm:top-6 sm:right-6 p-2.5 rounded-full bg-slate-900/90 text-slate-200 hover:text-white border border-slate-700 transition"
+      aria-label="Close"
+    >
+      <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path>
+      </svg>
+    </button>
+    <div class="max-w-5xl w-full flex flex-col items-center">
+      <img id="lightboxImg" src="" alt="" class="max-h-[80vh] w-auto rounded-2xl border border-slate-700/80 shadow-2xl" />
+      <p id="lightboxCaption" class="mt-4 text-sm sm:text-base text-slate-200 text-center font-medium"></p>
+    </div>
+  </div>
+
+  <!-- ==================== APPLICATION SCRIPT ==================== -->
+  <script>
+    // ---------- 1. I18N DICTIONARY (PT-BR / EN) ----------
+    const i18n = {
+      'pt-BR': {
+        nav_features: 'Recursos',
+        nav_collimation: 'Colimação',
+        nav_screenshots: 'Screenshots',
+        nav_download: 'Download',
+        nav_community: 'Comunidade',
+        hero_title: 'Astrofotografia Planetária e Colimação Nativa no Linux',
+        hero_desc: 'Escrito em Rust para máxima velocidade e estabilidade. Capture planetas, a Lua e o Sol em altíssimo FPS, colime seu telescópio em tempo real e controle equipamentos INDI sem sair do Linux.',
+        col_badge: 'Novidade v1.1.0 • Demo Interativa',
+        col_title: 'Teste o Assistente de Colimação',
+        col_subtitle: 'Arraste a sombra do espelho secundário no quadro ou use os controles abaixo para ver como o CruxCap analisa a concentricidade em tempo real.',
+        col_mode_mak: 'Maksutov / SCT (Rosquinha)',
+        col_mode_newt: 'Newtoniano (Star Test + Aranha)',
+        col_drag_hint: 'Clique ou arraste na tela',
+        col_score_label: 'Concentricidade',
+        col_offset_label: 'Desvio (Erro)',
+        col_hint_label: 'Dica de Ajuste Óptico',
+        col_slider_x: 'Desvio Horizontal (X)',
+        col_slider_y: 'Desvio Vertical (Y)',
+        col_seeing: 'Simular Turbulência (Seeing)',
+        col_center_btn: 'Centralizar (Colimar)',
+        col_status_red: 'Descolimado',
+        col_status_yellow: 'Ajustando',
+        col_status_green: 'Colimado!',
+        col_hint_ok: 'Ótima colimação! A sombra do secundário está perfeitamente centrada.',
+        col_hint_move: 'Ajuste os parafusos para mover a sombra para:',
+        dir_left: 'Esquerda',
+        dir_right: 'Direita',
+        dir_up: 'Cima',
+        dir_down: 'Baixo',
+        feat_title: 'Feito para o Céu Noturno no Linux',
+        feat_subtitle: 'Tudo o que você precisa para sessões planetárias, lunares e solares sem depender de máquinas virtuais ou emuladores.',
+        feat_1_title: 'Câmeras & Hardware',
+        feat_1_desc: 'Suporte nativo a câmeras planetárias USB via V4L2 (validado na SVBONY SV105C), DSLRs via libgphoto2, controle INDI integrado (com indi-bin automático no pacote .deb) e carregamento seguro de SDKs .so (SVBONY, QHY).',
+        feat_2_title: 'Captura de Alta Velocidade',
+        feat_2_desc: 'Gravação sem perdas em .SER, .AVI e .FITS com nomenclatura UTC compatível com WinJUPOS, ROI / CutOut, Auto-Align, calibração ao vivo com Master Dark & Flat e captura em lote para derrotação.',
+        feat_3_title: 'Colimação & Foco Inteligente',
+        feat_3_desc: 'Análise em tempo real Vermelho/Amarelo/Verde para Maksutov/SCT, Newtoniano e Disco de Airy. Inclui assistente de foco por Contraste, FWHM, Máscara de Bahtinov e Autofoco Curva-V via INDI.',
+        feat_4_title: 'Visão Noturna & Ecossistema',
+        feat_4_desc: 'Temas Vermelho, Âmbar e Roxo preservando as cores reais do planeta no preview, Modo Dois Monitores, Auto-Updater integrado ao GitHub Releases, interface em PT-BR / EN / JA e suporte a plugins.',
+        shot_title: 'O CruxCap em Ação',
+        shot_subtitle: 'Clique em qualquer captura de tela para ampliar em alta resolução.',
+        shot_1_cap: 'Interface Principal & Controle de Câmera (Júpiter, Histograma ao Vivo, STF)',
+        shot_2_cap: 'Assistente de Colimação, Foco & Autofoco Curva-V INDI',
+        shot_3_cap: 'Captura Planetária, Lote WinJUPOS & Roda de Filtros INDI (Saturno)',
+        shot_4_cap: 'Modo Visão Noturna Vermelha (preservando cores naturais do planeta)',
+        dl_badge: 'Instalação Rápida',
+        dl_title: 'Baixe e Instale em Segundos',
+        dl_desc: 'Compatível com Ubuntu, Pop!_OS, Linux Mint e Debian (64-bit / amd64). Todas as dependências, incluindo o servidor indi-bin, são instaladas automaticamente pelo apt.',
+        dl_tab_deb: 'Pacote .deb',
+        dl_tab_source: 'Compilar (Rust)',
+        copy_btn: 'Copiar',
+        copied_btn: 'Copiado!',
+        comm_title: 'Comunidade & Observatório',
+        comm_subtitle: 'Conecte-se com outros astrofotógrafos, compartilhe suas capturas e acompanhe o desenvolvimento do CruxCap.',
+        comm_discord_title: 'Discord do CruxCap',
+        comm_discord_desc: 'Tire dúvidas, sugira novos recursos, compartilhe suas fotos planetárias e acompanhe os testes em primeira mão.',
+        comm_discord_cta: 'Entrar no servidor →',
+        comm_insta_title: 'Observatório São Domingos de Gusmão',
+        comm_insta_desc: 'Acompanhe o Instagram oficial (@ob.asdg) com registros planetários, lunares e os bastidores do observatório.',
+        comm_insta_cta: 'Seguir @ob.asdg →',
+        comm_gh_title: 'Repositório GitHub',
+        comm_gh_desc: 'Código-fonte aberto em Rust sob licença GPL-3.0. Veja releases anteriores, reporte bugs ou contribua com pull requests.',
+        comm_gh_cta: 'Acessar código-fonte →',
+        don_badge: 'Open Source & Gratuito',
+        don_title: 'Apoie o Desenvolvimento do CruxCap',
+        don_desc: 'O CruxCap é gratuito e mantido de forma independente para fortalecer a astronomia no Linux. Se ele ajuda nas suas sessões sob as estrelas, considere apoiar via PayPal!',
+        don_btn: 'Apoiar via PayPal',
+        footer_dev: 'Desenvolvido por <strong class="text-white">Matheus de Paula Wolf</strong> &mdash; <strong class="text-cyanGlow">Observatório Astronômico São Domingos de Gusmão</strong>',
+        footer_skies: 'Céus limpos!',
+        dl_hero_prefix: 'Baixar CruxCap',
+        dl_sec_prefix: 'Baixar',
+      },
+      'en': {
+        nav_features: 'Features',
+        nav_collimation: 'Collimation',
+        nav_screenshots: 'Screenshots',
+        nav_download: 'Download',
+        nav_community: 'Community',
+        hero_title: 'Native Linux Planetary Astrophotography & Collimation',
+        hero_desc: 'Written in Rust for maximum speed and reliability. Capture planets, the Moon, and the Sun at high FPS, collimate your telescope in real time, and control INDI gear natively on Linux.',
+        col_badge: 'New in v1.1.0 • Interactive Demo',
+        col_title: 'Try the Collimation Assistant',
+        col_subtitle: 'Drag the secondary mirror shadow on the canvas or use the sliders below to see how CruxCap evaluates concentricity in real time.',
+        col_mode_mak: 'Maksutov / SCT (Donut)',
+        col_mode_newt: 'Newtonian (Star Test + Spider)',
+        col_drag_hint: 'Click or drag on canvas',
+        col_score_label: 'Concentricity',
+        col_offset_label: 'Offset Error',
+        col_hint_label: 'Optical Adjustment Hint',
+        col_slider_x: 'Horizontal Offset (X)',
+        col_slider_y: 'Vertical Offset (Y)',
+        col_seeing: 'Simulate Atmospheric Seeing',
+        col_center_btn: 'Auto-Center (Collimate)',
+        col_status_red: 'Misaligned',
+        col_status_yellow: 'Close',
+        col_status_green: 'Collimated!',
+        col_hint_ok: 'Great collimation! The secondary shadow is centered within tolerance.',
+        col_hint_move: 'Adjust collimation screws to shift shadow:',
+        dir_left: 'Left',
+        dir_right: 'Right',
+        dir_up: 'Up',
+        dir_down: 'Down',
+        feat_title: 'Built for Linux Under the Stars',
+        feat_subtitle: 'Everything you need for planetary, lunar, and solar imaging sessions without virtual machines or emulators.',
+        feat_1_title: 'Cameras & Hardware',
+        feat_1_desc: 'Native V4L2 high-speed USB planetary cameras (validated on SVBONY SV105C), DSLR support via libgphoto2, built-in INDI control (auto-installing indi-bin in the .deb), and safe vendor .so SDK loading (SVBONY, QHY).',
+        feat_2_title: 'High-Speed Capture',
+        feat_2_desc: 'Lossless .SER, .AVI, and .FITS recording with WinJUPOS UTC naming, ROI / CutOut, Auto-Align, real-time Master Dark & Flat calibration, and batch derotation capture.',
+        feat_3_title: 'Smart Collimation & Focus',
+        feat_3_desc: 'Real-time Red/Yellow/Green concentricity analysis for Maksutov/SCT, Newtonian, and Airy Disk symmetry. Includes Contrast, FWHM, Bahtinov Mask, and INDI V-Curve Autofocus.',
+        feat_4_title: 'Night Vision & Ecosystem',
+        feat_4_desc: 'Red, Amber, and Purple Night Vision themes preserving true planet colors in the live preview, Dual-Monitor mode, GitHub Auto-Updater, EN / PT-BR / JA UI, and plugin support.',
+        shot_title: 'CruxCap in Action',
+        shot_subtitle: 'Click any screenshot to inspect it in full-screen high resolution.',
+        shot_1_cap: 'Main Interface & Camera Control (Jupiter, Live Histogram, STF)',
+        shot_2_cap: 'Collimation Assistant, Focus & INDI V-Curve Autofocus',
+        shot_3_cap: 'Planetary Capture, WinJUPOS Batch & INDI Filter Wheel (Saturn)',
+        shot_4_cap: 'Red Night Vision Mode (preserving natural planet colors)',
+        dl_badge: 'Quick Install',
+        dl_title: 'Download & Install in Seconds',
+        dl_desc: 'Compatible with Ubuntu, Pop!_OS, Linux Mint, and Debian (64-bit / amd64). All dependencies, including indi-bin, are installed automatically via apt.',
+        dl_tab_deb: '.deb Package',
+        dl_tab_source: 'Build (Rust)',
+        copy_btn: 'Copy',
+        copied_btn: 'Copied!',
+        comm_title: 'Community & Observatory',
+        comm_subtitle: 'Connect with fellow astrophotographers, share your captures, and follow CruxCap development.',
+        comm_discord_title: 'CruxCap Discord',
+        comm_discord_desc: 'Ask questions, suggest features, share your planetary captures, and follow early builds with the community.',
+        comm_discord_cta: 'Join the server →',
+        comm_insta_title: 'São Domingos de Gusmão Observatory',
+        comm_insta_desc: 'Follow the official Instagram (@ob.asdg) for planetary, lunar captures, and behind-the-scenes observatory updates.',
+        comm_insta_cta: 'Follow @ob.asdg →',
+        comm_gh_title: 'GitHub Repository',
+        comm_gh_desc: 'Open-source Rust codebase under GPL-3.0. Browse releases, report issues, or contribute with pull requests.',
+        comm_gh_cta: 'View source code →',
+        don_badge: 'Free & Open Source',
+        don_title: 'Support CruxCap Development',
+        don_desc: 'CruxCap is free and independently maintained to strengthen open-source astronomy on Linux. If it helps your nights under the stars, consider supporting via PayPal!',
+        don_btn: 'Donate via PayPal',
+        footer_dev: 'Developed by <strong class="text-white">Matheus de Paula Wolf</strong> &mdash; <strong class="text-cyanGlow">São Domingos de Gusmão Astronomical Observatory</strong>',
+        footer_skies: 'Clear skies!',
+        dl_hero_prefix: 'Download CruxCap',
+        dl_sec_prefix: 'Download',
+      },
+    };
+
+    let currentLang = 'pt-BR';
+    let latestVersion = 'v1.1.0';
+    let latestDebName = 'cruxcap_1.1.0_amd64.deb';
+    let latestDebUrl = 'https://github.com/matheuswolfpaula-pixel/CruxCap/releases/latest';
+    let activeTerminalTab = 'deb';
+
+    function applyLanguage(lang) {
+      currentLang = lang;
+      document.documentElement.lang = lang;
+      const dict = i18n[lang];
+      document.getElementById('langToggleLabel').textContent = lang === 'pt-BR' ? 'PT-BR' : 'EN';
+
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) {
+          if (key === 'footer_dev') {
+            el.innerHTML = dict[key];
+          } else {
+            el.textContent = dict[key];
+          }
+        }
+      });
+
+      document.getElementById('heroDownloadLabel').textContent = `${dict.dl_hero_prefix} ${latestVersion} (.deb)`;
+      document.getElementById('sectionDownloadLabel').textContent = `${dict.dl_sec_prefix} ${latestDebName}`;
+      document.getElementById('copyCmdLabel').textContent = dict.copy_btn;
+      updateCollimationMetrics();
+    }
+
+    document.getElementById('langToggleBtn').addEventListener('click', () => {
+      applyLanguage(currentLang === 'pt-BR' ? 'en' : 'pt-BR');
+    });
+
+    // Mobile Menu
+    const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+    const mobileMenu = document.getElementById('mobileMenu');
+    mobileMenuBtn.addEventListener('click', () => {
+      mobileMenu.classList.toggle('hidden');
+    });
+    mobileMenu.querySelectorAll('a').forEach((a) => {
+      a.addEventListener('click', () => mobileMenu.classList.add('hidden'));
+    });
+
+    // ---------- 2. DYNAMIC GITHUB RELEASES SYNC ----------
+    async function fetchLatestRelease() {
+      try {
+        const res = await fetch('https://api.github.com/repos/matheuswolfpaula-pixel/CruxCap/releases/latest');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.tag_name) {
+          latestVersion = data.tag_name;
+          document.getElementById('releaseBadgeText').textContent = `${latestVersion} • Linux Native`;
+        }
+        const debAsset = (data.assets || []).find((a) => a.name && a.name.endsWith('.deb'));
+        if (debAsset) {
+          latestDebName = debAsset.name;
+          latestDebUrl = debAsset.browser_download_url;
+          document.getElementById('heroDownloadBtn').href = latestDebUrl;
+          document.getElementById('sectionDownloadBtn').href = latestDebUrl;
+          if (activeTerminalTab === 'deb') renderTerminal();
+        }
+        applyLanguage(currentLang);
+      } catch (err) {
+        // Silent fallback to v1.1.0 defaults
+      }
+    }
+
+    // ---------- 3. TERMINAL TABS & ONE-CLICK COPY ----------
+    function renderTerminal() {
+      const pre = document.getElementById('terminalCode');
+      if (activeTerminalTab === 'deb') {
+        pre.innerHTML = `<span class="text-emerald-400">$</span> sudo apt install ./${latestDebName}`;
+      } else {
+        pre.innerHTML =
+          `<span class="text-emerald-400">$</span> sudo apt update && sudo apt install -y build-essential pkg-config libusb-1.0-0 v4l-utils libgphoto2-dev indi-bin\n` +
+          `<span class="text-emerald-400">$</span> git clone https://github.com/matheuswolfpaula-pixel/CruxCap.git\n` +
+          `<span class="text-emerald-400">$</span> cd CruxCap && cargo build --release`;
+      }
+    }
+
+    const tabDebBtn = document.getElementById('tabDebBtn');
+    const tabSourceBtn = document.getElementById('tabSourceBtn');
+
+    tabDebBtn.addEventListener('click', () => {
+      activeTerminalTab = 'deb';
+      tabDebBtn.className = 'px-3 py-1 rounded-lg bg-cyanGlow/20 text-cyanGlow border border-cyanGlow/30 transition';
+      tabSourceBtn.className = 'px-3 py-1 rounded-lg text-slate-400 hover:text-white transition';
+      renderTerminal();
+    });
+
+    tabSourceBtn.addEventListener('click', () => {
+      activeTerminalTab = 'source';
+      tabSourceBtn.className = 'px-3 py-1 rounded-lg bg-cyanGlow/20 text-cyanGlow border border-cyanGlow/30 transition';
+      tabDebBtn.className = 'px-3 py-1 rounded-lg text-slate-400 hover:text-white transition';
+      renderTerminal();
+    });
+
+    document.getElementById('copyCmdBtn').addEventListener('click', () => {
+      const text =
+        activeTerminalTab === 'deb'
+          ? `sudo apt install ./${latestDebName}`
+          : `sudo apt update && sudo apt install -y build-essential pkg-config libusb-1.0-0 v4l-utils libgphoto2-dev indi-bin\ngit clone https://github.com/matheuswolfpaula-pixel/CruxCap.git\ncd CruxCap && cargo build --release`;
+
+      const tempInput = document.createElement('textarea');
+      tempInput.value = text;
+      tempInput.style.position = 'fixed';
+      tempInput.style.opacity = '0';
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      try {
+        document.execCommand('copy');
+      } catch (e) {}
+      document.body.removeChild(tempInput);
+
+      const lbl = document.getElementById('copyCmdLabel');
+      lbl.textContent = i18n[currentLang].copied_btn;
+      setTimeout(() => {
+        lbl.textContent = i18n[currentLang].copy_btn;
+      }, 1800);
+    });
+
+    // ---------- 4. HERO STARFIELD CANVAS (WITH FAINT SOUTHERN CROSS) ----------
+    (function initStarfield() {
+      const canvas = document.getElementById('starfieldCanvas');
+      const ctx = canvas.getContext('2d');
+      let stars = [];
+      let w = 0, h = 0;
+
+      function resize() {
+        w = canvas.width = canvas.offsetWidth;
+        h = canvas.height = canvas.offsetHeight;
+        stars = [];
+        const count = Math.min(140, Math.floor((w * h) / 7000));
+        for (let i = 0; i < count; i++) {
+          stars.push({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            r: Math.random() * 1.4 + 0.3,
+            baseAlpha: Math.random() * 0.55 + 0.2,
+            speed: Math.random() * 0.015 + 0.005,
+            phase: Math.random() * Math.PI * 2,
+          });
+        }
+      }
+
+      function drawCrux(t) {
+        // Faint Southern Cross asterism on upper right
+        const cx = w * 0.86;
+        const cy = h * 0.24;
+        const scale = Math.min(w, h) * 0.09;
+        const pts = [
+          { x: cx, y: cy - scale * 1.05, r: 2.3 },       // Gacrux (top)
+          { x: cx, y: cy + scale * 1.15, r: 2.8 },       // Acrux (bottom)
+          { x: cx - scale * 0.72, y: cy - scale * 0.08, r: 2.4 }, // Mimosa (left)
+          { x: cx + scale * 0.62, y: cy - scale * 0.22, r: 1.9 }, // Imai (right)
+          { x: cx + scale * 0.24, y: cy + scale * 0.35, r: 1.3 }, // Ginan (epsilon)
+        ];
+
+        ctx.save();
+        ctx.strokeStyle = 'rgba(0, 212, 255, 0.10)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        ctx.lineTo(pts[1].x, pts[1].y);
+        ctx.moveTo(pts[2].x, pts[2].y);
+        ctx.lineTo(pts[3].x, pts[3].y);
+        ctx.stroke();
+
+        pts.forEach((p, idx) => {
+          const glow = 0.5 + 0.3 * Math.sin(t * 0.002 + idx);
+          ctx.fillStyle = `rgba(186, 230, 253, ${glow})`;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.restore();
+      }
+
+      function animate(t) {
+        ctx.clearRect(0, 0, w, h);
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          const alpha = s.baseAlpha + Math.sin(t * s.speed * 0.1 + s.phase) * 0.25;
+          ctx.fillStyle = `rgba(226, 232, 240, ${Math.max(0.08, alpha)})`;
+          ctx.beginPath();
+          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (w > 640) drawCrux(t);
+        requestAnimationFrame(animate);
+      }
+
+      window.addEventListener('resize', resize);
+      resize();
+      requestAnimationFrame(animate);
+    })();
+
+    // ---------- 5. INTERACTIVE OPTICAL COLLIMATION SIMULATOR ----------
+    const colCanvas = document.getElementById('collimationCanvas');
+    const colCtx = colCanvas.getContext('2d');
+    const offsetXSlider = document.getElementById('offsetXSlider');
+    const offsetYSlider = document.getElementById('offsetYSlider');
+    const seeingToggle = document.getElementById('seeingToggle');
+
+    let colMode = 'mak'; // 'mak' or 'newt'
+    let offsetX = 18;
+    let offsetY = -14;
+    let isDraggingCol = false;
+    let isAutoCentering = false;
+
+    function resizeColCanvas() {
+      const rect = colCanvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      colCanvas.width = rect.width * dpr;
+      colCanvas.height = rect.height * dpr;
+      colCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    function updateCollimationMetrics() {
+      const outerR = 115;
+      const dist = Math.hypot(offsetX, offsetY);
+      const errPct = (dist / outerR) * 100;
+      const score = Math.max(0, Math.round(100 - errPct * 2.2));
+      const dict = i18n[currentLang];
+
+      document.getElementById('sliderXVal').textContent = `${offsetX >= 0 ? '+' : ''}${Math.round(offsetX)} px`;
+      document.getElementById('sliderYVal').textContent = `${offsetY >= 0 ? '+' : ''}${Math.round(offsetY)} px`;
+      document.getElementById('colScoreValue').textContent = `${score}%`;
+      document.getElementById('colOffsetValue').textContent = `${errPct.toFixed(1)}%`;
+
+      const badge = document.getElementById('colStatusBadge');
+      const dot = document.getElementById('colStatusDot');
+      const statusText = document.getElementById('colStatusText');
+      const scoreVal = document.getElementById('colScoreValue');
+      const hintEl = document.getElementById('colScrewHint');
+
+      if (errPct < 3) {
+        badge.className = 'absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 backdrop-blur-md';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        statusText.textContent = dict.col_status_green;
+        scoreVal.className = 'font-mono text-2xl font-bold text-emerald-400';
+        hintEl.textContent = dict.col_hint_ok;
+        hintEl.className = 'text-sm font-medium text-emerald-300';
+      } else if (errPct <= 8) {
+        badge.className = 'absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase flex items-center gap-1.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 backdrop-blur-md';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        statusText.textContent = dict.col_status_yellow;
+        scoreVal.className = 'font-mono text-2xl font-bold text-amber-400';
+        hintEl.textContent = buildDirectionHint(dict);
+        hintEl.className = 'text-sm font-medium text-amber-300';
+      } else {
+        badge.className = 'absolute top-3 left-3 px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase flex items-center gap-1.5 bg-red-500/20 text-red-400 border border-red-500/40 backdrop-blur-md';
+        dot.className = 'w-2 h-2 rounded-full bg-red-400';
+        statusText.textContent = dict.col_status_red;
+        scoreVal.className = 'font-mono text-2xl font-bold text-red-400';
+        hintEl.textContent = buildDirectionHint(dict);
+        hintEl.className = 'text-sm font-medium text-cyanGlow';
+      }
+    }
+
+    function buildDirectionHint(dict) {
+      const dirs = [];
+      if (offsetY > 2) dirs.push(dict.dir_up);
+      if (offsetY < -2) dirs.push(dict.dir_down);
+      if (offsetX > 2) dirs.push(dict.dir_left);
+      if (offsetX < -2) dirs.push(dict.dir_right);
+      return `${dict.col_hint_move} ${dirs.join(' + ')}.`;
+    }
+
+    function drawCollimationFrame(t) {
+      const rect = colCanvas.parentElement.getBoundingClientRect();
+      const w = rect.width;
+      const h = rect.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const scale = Math.min(w, h) / 360;
+      const outerR = 115 * scale;
+      const innerR = (colMode === 'mak' ? 40 : 34) * scale;
+
+      if (isAutoCentering) {
+        offsetX *= 0.86;
+        offsetY *= 0.86;
+        if (Math.hypot(offsetX, offsetY) < 0.3) {
+          offsetX = 0;
+          offsetY = 0;
+          isAutoCentering = false;
+        }
+        offsetXSlider.value = Math.round(offsetX);
+        offsetYSlider.value = Math.round(offsetY);
+        updateCollimationMetrics();
+      }
+
+      const jitterX = seeingToggle.checked ? (Math.sin(t * 0.017) * 1.4 + Math.cos(t * 0.031) * 0.9) : 0;
+      const jitterY = seeingToggle.checked ? (Math.cos(t * 0.021) * 1.4 + Math.sin(t * 0.027) * 0.9) : 0;
+
+      const sx = cx + (offsetX * scale) + jitterX;
+      const sy = cy + (offsetY * scale) + jitterY;
+
+      const dist = Math.hypot(offsetX, offsetY);
+      const errPct = (dist / 115) * 100;
+      const statusColor = errPct < 3 ? '#34d399' : errPct <= 8 ? '#fbbf24' : '#f87171';
+
+      colCtx.clearRect(0, 0, w, h);
+
+      // Subtle crosshair
+      colCtx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      colCtx.lineWidth = 1;
+      colCtx.beginPath();
+      colCtx.moveTo(cx, 0);
+      colCtx.lineTo(cx, h);
+      colCtx.moveTo(0, cy);
+      colCtx.lineTo(w, cy);
+      colCtx.stroke();
+
+      // Defocused Star Outer Disk (bright diffraction glow)
+      const grad = colCtx.createRadialGradient(cx, cy, innerR * 0.6, cx, cy, outerR * 1.12);
+      grad.addColorStop(0, 'rgba(224, 242, 254, 0.92)');
+      grad.addColorStop(0.65, 'rgba(186, 230, 253, 0.82)');
+      grad.addColorStop(0.88, 'rgba(125, 211, 252, 0.45)');
+      grad.addColorStop(1, 'rgba(0, 212, 255, 0)');
+
+      colCtx.fillStyle = grad;
+      colCtx.beginPath();
+      colCtx.arc(cx, cy, outerR * 1.12, 0, Math.PI * 2);
+      colCtx.fill();
+
+      // Faint Fresnel diffraction rings
+      colCtx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+      colCtx.lineWidth = 1.2;
+      [0.72, 0.86, 0.96].forEach((f) => {
+        colCtx.beginPath();
+        colCtx.arc(cx, cy, outerR * f, 0, Math.PI * 2);
+        colCtx.stroke();
+      });
+
+      // Newtonian Spider Vanes (4 vanes)
+      if (colMode === 'newt') {
+        colCtx.save();
+        colCtx.strokeStyle = 'rgba(2, 4, 10, 0.88)';
+        colCtx.lineWidth = 3.2 * scale;
+        const vaneLen = outerR * 1.05;
+        colCtx.beginPath();
+        colCtx.moveTo(sx - vaneLen, sy);
+        colCtx.lineTo(sx + vaneLen, sy);
+        colCtx.moveTo(sx, sy - vaneLen);
+        colCtx.lineTo(sx, sy + vaneLen);
+        colCtx.stroke();
+        colCtx.restore();
+      }
+
+      // Dark Central Secondary Shadow (Donut hole)
+      colCtx.fillStyle = '#03060f';
+      colCtx.beginPath();
+      colCtx.arc(sx, sy, innerR, 0, Math.PI * 2);
+      colCtx.fill();
+
+      // Detected Outer Circle Overlay (Color-Coded)
+      colCtx.strokeStyle = statusColor;
+      colCtx.lineWidth = 1.8;
+      colCtx.setLineDash([6, 4]);
+      colCtx.beginPath();
+      colCtx.arc(cx, cy, outerR, 0, Math.PI * 2);
+      colCtx.stroke();
+      colCtx.setLineDash([]);
+
+      // Detected Inner Shadow Ring Overlay
+      colCtx.strokeStyle = statusColor;
+      colCtx.lineWidth = 1.6;
+      colCtx.beginPath();
+      colCtx.arc(sx, sy, innerR, 0, Math.PI * 2);
+      colCtx.stroke();
+
+      // Center Markers
+      colCtx.fillStyle = '#00D4FF';
+      colCtx.beginPath();
+      colCtx.arc(cx, cy, 3, 0, Math.PI * 2);
+      colCtx.fill();
+
+      colCtx.fillStyle = statusColor;
+      colCtx.beginPath();
+      colCtx.arc(sx, sy, 3.5, 0, Math.PI * 2);
+      colCtx.fill();
+
+      // Directional Vector Arrow (if misaligned)
+      if (dist > 3) {
+        colCtx.strokeStyle = statusColor;
+        colCtx.lineWidth = 2;
+        colCtx.beginPath();
+        colCtx.moveTo(cx, cy);
+        colCtx.lineTo(sx, sy);
+        colCtx.stroke();
+
+        const angle = Math.atan2(sy - cy, sx - cx);
+        const headLen = 9;
+        colCtx.fillStyle = statusColor;
+        colCtx.beginPath();
+        colCtx.moveTo(sx, sy);
+        colCtx.lineTo(sx - headLen * Math.cos(angle - Math.PI / 6), sy - headLen * Math.sin(angle - Math.PI / 6));
+        colCtx.lineTo(sx - headLen * Math.cos(angle + Math.PI / 6), sy - headLen * Math.sin(angle + Math.PI / 6));
+        colCtx.closePath();
+        colCtx.fill();
+      }
+
+      requestAnimationFrame(drawCollimationFrame);
+    }
+
+    // Collimation Mode Buttons
+    const modeMakBtn = document.getElementById('modeMakBtn');
+    const modeNewtBtn = document.getElementById('modeNewtBtn');
+    modeMakBtn.addEventListener('click', () => {
+      colMode = 'mak';
+      modeMakBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition bg-cyanGlow/20 text-cyanGlow border border-cyanGlow/50';
+      modeNewtBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition bg-slate-900/80 text-slate-400 border border-slate-700/70 hover:text-white';
+    });
+    modeNewtBtn.addEventListener('click', () => {
+      colMode = 'newt';
+      modeNewtBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition bg-cyanGlow/20 text-cyanGlow border border-cyanGlow/50';
+      modeMakBtn.className = 'px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold transition bg-slate-900/80 text-slate-400 border border-slate-700/70 hover:text-white';
+    });
+
+    // Sliders
+    offsetXSlider.addEventListener('input', (e) => {
+      isAutoCentering = false;
+      offsetX = parseFloat(e.target.value);
+      updateCollimationMetrics();
+    });
+    offsetYSlider.addEventListener('input', (e) => {
+      isAutoCentering = false;
+      offsetY = parseFloat(e.target.value);
+      updateCollimationMetrics();
+    });
+
+    // Auto-Center Button
+    document.getElementById('centerCollimationBtn').addEventListener('click', () => {
+      isAutoCentering = true;
+    });
+
+    // Pointer / Touch Drag on Canvas
+    function updateOffsetFromPointer(clientX, clientY) {
+      const rect = colCanvas.getBoundingClientRect();
+      const scale = Math.min(rect.width, rect.height) / 360;
+      const dx = (clientX - (rect.left + rect.width / 2)) / scale;
+      const dy = (clientY - (rect.top + rect.height / 2)) / scale;
+      offsetX = Math.max(-45, Math.min(45, dx));
+      offsetY = Math.max(-45, Math.min(45, dy));
+      offsetXSlider.value = Math.round(offsetX);
+      offsetYSlider.value = Math.round(offsetY);
+      updateCollimationMetrics();
+    }
+
+    colCanvas.addEventListener('mousedown', (e) => {
+      isAutoCentering = false;
+      isDraggingCol = true;
+      updateOffsetFromPointer(e.clientX, e.clientY);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (isDraggingCol) updateOffsetFromPointer(e.clientX, e.clientY);
+    });
+    window.addEventListener('mouseup', () => {
+      isDraggingCol = false;
+    });
+    colCanvas.addEventListener('touchstart', (e) => {
+      isAutoCentering = false;
+      isDraggingCol = true;
+      const touch = e.touches[0];
+      updateOffsetFromPointer(touch.clientX, touch.clientY);
+    }, { passive: true });
+    colCanvas.addEventListener('touchmove', (e) => {
+      if (!isDraggingCol) return;
+      const touch = e.touches[0];
+      updateOffsetFromPointer(touch.clientX, touch.clientY);
+    }, { passive: true });
+    colCanvas.addEventListener('touchend', () => {
+      isDraggingCol = false;
+    });
+
+    // ---------- 6. SCREENSHOTS LIGHTBOX ----------
+    const lightboxModal = document.getElementById('lightboxModal');
+    const lightboxImg = document.getElementById('lightboxImg');
+    const lightboxCaption = document.getElementById('lightboxCaption');
+
+    document.querySelectorAll('.screenshot-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        const img = card.querySelector('img');
+        const cap = card.querySelector('[data-i18n]').textContent;
+        lightboxImg.src = img.src;
+        lightboxImg.alt = img.alt;
+        lightboxCaption.textContent = cap;
+        lightboxModal.classList.remove('hidden');
+        lightboxModal.classList.add('flex');
+      });
+    });
+
+    function closeLightbox() {
+      lightboxModal.classList.add('hidden');
+      lightboxModal.classList.remove('flex');
+    }
+
+    document.getElementById('lightboxCloseBtn').addEventListener('click', closeLightbox);
+    lightboxModal.addEventListener('click', (e) => {
+      if (e.target === lightboxModal) closeLightbox();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeLightbox();
+    });
+
+    // ---------- INIT ----------
+    window.addEventListener('resize', resizeColCanvas);
+    window.onload = function () {
+      resizeColCanvas();
+      applyLanguage('pt-BR');
+      renderTerminal();
+      fetchLatestRelease();
+      requestAnimationFrame(drawCollimationFrame);
+    };
+  </script>
+</body>
+</html>
